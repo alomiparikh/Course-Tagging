@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SoulSensei — Session Tagging Dashboard</title>
+<style>
+  :root{
+    --bg:#f7f5fb;
+    --panel:#ffffff;
+    --ink:#2c2440;
+    --muted:#786f8f;
+    --brand:#5b2a86;
+    --brand-2:#8a4fc9;
+    --gold:#c9962f;
+    --line:#e7e1f2;
+    --good:#2f9e6b;
+    --warn:#c9962f;
+    --bad:#c0392b;
+    --bad-bg:#fdecea;
+    --good-bg:#eaf7f0;
+    --zero-bg:#f4f2f8;
+    --radius:14px;
+    --shadow: 0 2px 10px rgba(60,30,90,0.06), 0 1px 2px rgba(60,30,90,0.08);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: linear-gradient(180deg,#f4effa 0%, #f7f5fb 260px, #f7f5fb 100%);
+    color:var(--ink);
+    padding-bottom: 60px;
+  }
+  header{
+    padding: 28px 32px 20px;
+    display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap;
+    border-bottom:1px solid var(--line);
+    background: var(--panel);
+  }
+  .brand{display:flex; align-items:center; gap:12px;}
+  .brand .dot{
+    width:38px; height:38px; border-radius:50%;
+    background: radial-gradient(circle at 30% 30%, var(--gold), var(--brand-2) 60%, var(--brand));
+    flex:none;
+  }
+  .brand h1{font-size:19px; margin:0; letter-spacing:0.2px;}
+  .brand p{margin:2px 0 0; font-size:12.5px; color:var(--muted);}
+  .controls{display:flex; align-items:center; gap:12px; flex-wrap:wrap;}
+  #refreshBtn{
+    background: linear-gradient(135deg, var(--brand), var(--brand-2));
+    color:#fff; border:none; padding:10px 20px; border-radius:999px; font-size:14px; font-weight:600;
+    cursor:pointer; box-shadow: var(--shadow); display:flex; align-items:center; gap:8px;
+  }
+  #refreshBtn:disabled{opacity:0.6; cursor:default;}
+  #refreshBtn .spin{
+    width:14px; height:14px; border-radius:50%; border:2px solid rgba(255,255,255,0.5); border-top-color:#fff;
+    animation: spin 0.8s linear infinite; display:none;
+  }
+  #refreshBtn.loading .spin{display:inline-block;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  #lastRefreshed{font-size:12.5px; color:var(--muted);}
+
+  main{max-width:1180px; margin:0 auto; padding: 26px 24px;}
+  .banner{
+    padding:14px 18px; border-radius:12px; margin-bottom:20px; font-size:14px; display:none;
+  }
+  .banner.error{background:var(--bad-bg); color:var(--bad); border:1px solid #f3c9c3; display:block;}
+  .banner.info{background:#eef2ff; color:#3949ab; border:1px solid #d3daf7; display:block;}
+
+  section{margin-bottom:38px;}
+  .section-head{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:14px; flex-wrap:wrap; gap:8px;}
+  .section-head h2{font-size:16.5px; margin:0; color:var(--brand);}
+  .section-head .sub{font-size:12.5px; color:var(--muted);}
+
+  .cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; margin-bottom:16px;}
+  .card{
+    background:var(--panel); border-radius:var(--radius); padding:16px 18px; box-shadow:var(--shadow); border:1px solid var(--line);
+  }
+  .card .num{font-size:26px; font-weight:700; color:var(--brand);}
+  .card .label{font-size:12.5px; color:var(--muted); margin-top:4px;}
+  .card.warn .num{color:var(--warn);}
+  .card.bad .num{color:var(--bad);}
+  .card.good .num{color:var(--good);}
+
+  .panel{background:var(--panel); border-radius:var(--radius); box-shadow:var(--shadow); border:1px solid var(--line); overflow:hidden;}
+  .panel-body{padding:18px 20px;}
+
+  table{width:100%; border-collapse:collapse; font-size:13px;}
+  th,td{text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top;}
+  th{font-size:11.5px; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); font-weight:600; background:#faf8fd;}
+  .badge{display:inline-block; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:600;}
+  .badge.zero{background:#eee9f7; color:#8a7fae;}
+  .badge.has{background:var(--good-bg); color:var(--good);}
+  .badge.verified{background:var(--good-bg); color:var(--good);}
+  .badge.pending{background:#fff4e0; color:#a5751d;}
+  .badge.mismatch{background:var(--bad-bg); color:var(--bad);}
+  .diff{color:var(--bad); font-weight:700;}
+
+  .bar-row{display:flex; align-items:center; gap:10px; margin-bottom:8px; font-size:13px;}
+  .bar-row .lbl{width:150px; flex:none; color:var(--ink); font-weight:600;}
+  .bar-track{flex:1; background:#efe9f8; border-radius:6px; height:14px; overflow:hidden;}
+  .bar-fill{height:100%; background:linear-gradient(90deg, var(--brand-2), var(--brand)); border-radius:6px;}
+  .bar-row .cnt{width:36px; text-align:right; color:var(--muted); flex:none;}
+
+  .toolbar{display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap;}
+  .toolbar input[type=text]{
+    padding:8px 12px; border-radius:8px; border:1px solid var(--line); font-size:13px; min-width:220px;
+  }
+  .toolbar label{font-size:12.5px; color:var(--muted); display:flex; align-items:center; gap:6px;}
+  .toolbar select{padding:7px 10px; border-radius:8px; border:1px solid var(--line); font-size:12.5px; color:var(--ink); background:#fff;}
+  .toolbar input[type=date]{padding:6px 10px; border-radius:8px; border:1px solid var(--line); font-size:12.5px;}
+  #applyDateBtn{background:var(--brand-2); color:#fff; border:none; padding:7px 16px; border-radius:8px; font-size:12.5px; font-weight:600; cursor:pointer;}
+  #customDateRange{display:none; align-items:center; gap:10px;}
+  #dateFilterSummary{font-size:12.5px; color:var(--muted); margin-left:auto;}
+  .date-filter-panel .toolbar{margin-bottom:0;}
+
+  /* ---- Disclosure / show-hide tree (triangle dropdown) ---- */
+  .l1-details{border:1px solid var(--line); border-radius:10px; margin-bottom:10px; overflow:hidden; background:#fff;}
+  .l1-details > summary.l1-summary{
+    list-style: revert;
+    cursor:pointer; padding:10px 14px; font-weight:700; color:var(--brand); background:#f4effa;
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+  }
+  .l1-details > summary.l1-summary::marker{color:var(--brand);}
+  .l1-details > .l2-list{padding:8px 14px 14px;}
+  .l1-details > table{margin-top:2px;}
+
+  .l2-details{border:1px solid var(--line); border-radius:8px; margin:8px 0; background:#fbfaff; overflow:hidden;}
+  .l2-details > summary.l2-summary{
+    list-style: revert;
+    cursor:pointer; padding:8px 12px; font-weight:600; color:var(--ink); font-size:13px;
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+  }
+  .l2-details > summary.l2-summary::marker{color:var(--brand-2);}
+  .leaf-table{width:100%; border-collapse:collapse; font-size:12.5px;}
+  .leaf-table td{padding:6px 12px; border-bottom:1px solid var(--line);}
+  .leaf-table tr:last-child td{border-bottom:none;}
+  .leaf-table tr.zero-row td{color:var(--muted); background:var(--zero-bg);}
+  .leaf-table td:last-child{text-align:right;}
+
+  /* ---- Generic disclosure panel (repeats section) ---- */
+  .disclosure{border:1px solid var(--line); border-radius:10px; margin-bottom:14px; overflow:hidden; background:#fff;}
+  .disclosure > summary{
+    list-style: revert;
+    cursor:pointer; padding:11px 16px; font-weight:700; color:var(--brand); background:#f4effa;
+  }
+  .disclosure > summary::marker{color:var(--brand);}
+  .disclosure .disclosure-body{padding:14px 16px;}
+
+  .mismatch-card{border:1px solid #f3c9c3; background:var(--bad-bg); border-radius:10px; padding:12px 16px; margin-bottom:12px;}
+  .mismatch-card h4{margin:0 0 8px; font-size:13.5px; color:var(--bad);}
+  .mismatch-card .row{display:flex; gap:16px; font-size:12.5px; padding:4px 0; border-bottom:1px dashed #f0c7c1;}
+  .mismatch-card .row:last-child{border-bottom:none;}
+  .mismatch-card .row span.k{color:var(--muted); width:90px; flex:none;}
+
+  footer{max-width:1180px; margin: 10px auto 0; padding: 0 24px; font-size:12px; color:var(--muted); text-align:center;}
+  a{color:var(--brand-2);}
+  .empty-note{font-size:13px; color:var(--muted); font-style:italic; padding:10px 0;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="dot"></div>
+    <div>
+      <h1>SoulSensei — Session Tagging Dashboard</h1>
+      <p>Supply &amp; demand view across Category and Technique taxonomy</p>
+    </div>
+  </div>
+  <div class="controls">
+    <span id="lastRefreshed">Not loaded yet</span>
+    <button id="refreshBtn" onclick="loadAll()">
+      <span class="spin"></span>
+      <span class="btn-label">Refresh</span>
+    </button>
+  </div>
+</header>
+
+<main>
+  <div id="banner" class="banner"></div>
+
+  <div class="panel date-filter-panel" style="margin-bottom:24px;"><div class="panel-body">
+    <div class="toolbar">
+      <label>Date range (Start Date)
+        <select id="datePreset" onchange="onDatePresetChange()">
+          <option value="all" selected>All time</option>
+          <option value="last30">Last 30 days</option>
+          <option value="last3m">Last 3 months</option>
+          <option value="last6m">Last 6 months</option>
+          <option value="last12m">Last 12 months</option>
+          <option value="thisyear">This year</option>
+          <option value="custom">Custom range…</option>
+        </select>
+      </label>
+      <span id="customDateRange">
+        <label>From <input type="date" id="dateFrom"></label>
+        <label>To <input type="date" id="dateTo"></label>
+        <button id="applyDateBtn" onclick="applyDateFilter()">Apply</button>
+      </span>
+      <span id="dateFilterSummary"></span>
+    </div>
+  </div></div>
+
+  <section id="sec-overview">
+    <div class="section-head">
+      <h2>1. Totals &amp; Review Status</h2>
+      <span class="sub">from the sessions sheet</span>
+    </div>
+    <div class="cards" id="overviewCards"></div>
+  </section>
+
+  <section id="sec-category">
+    <div class="section-head">
+      <h2>2. Category Tree Coverage (L1 / L2 / L3)</h2>
+      <span class="sub">every node in the taxonomy — including zero-session gaps</span>
+    </div>
+    <div class="cards" id="categorySummaryCards"></div>
+    <div id="categoryUntaggedWrap"></div>
+    <div class="panel"><div class="panel-body">
+      <div id="categoryBars"></div>
+    </div></div>
+    <div class="panel" style="margin-top:14px;"><div class="panel-body">
+      <div class="toolbar">
+        <input type="text" id="catFilter" placeholder="Filter by L1 / L2 / L3…" oninput="renderCategoryTable()">
+        <label><input type="checkbox" id="catZeroOnly" onchange="renderCategoryTable()"> Show only zero-session nodes</label>
+        <label>Sort:
+          <select id="catSort" onchange="renderCategoryTable()">
+            <option value="taxonomy">Taxonomy order</option>
+            <option value="desc">Most sessions first</option>
+            <option value="asc">Fewest sessions first</option>
+          </select>
+        </label>
+      </div>
+      <div id="categoryTree"></div>
+      <div id="categoryEmptyNote" class="empty-note" style="display:none;">No rows match this filter.</div>
+    </div></div>
+  </section>
+
+  <section id="sec-technique">
+    <div class="section-head">
+      <h2>3. Technique Tree Coverage (L1 / L2)</h2>
+      <span class="sub">every node in the taxonomy — including zero-session gaps</span>
+    </div>
+    <div class="cards" id="techniqueSummaryCards"></div>
+    <div id="techniqueUntaggedWrap"></div>
+    <div class="panel"><div class="panel-body">
+      <div id="techniqueBars"></div>
+    </div></div>
+    <div class="panel" style="margin-top:14px;"><div class="panel-body">
+      <div class="toolbar">
+        <input type="text" id="techFilter" placeholder="Filter by L1 / L2…" oninput="renderTechniqueTable()">
+        <label><input type="checkbox" id="techZeroOnly" onchange="renderTechniqueTable()"> Show only zero-session nodes</label>
+        <label>Sort:
+          <select id="techSort" onchange="renderTechniqueTable()">
+            <option value="taxonomy">Taxonomy order</option>
+            <option value="desc">Most sessions first</option>
+            <option value="asc">Fewest sessions first</option>
+          </select>
+        </label>
+      </div>
+      <div id="techniqueTree"></div>
+      <div id="techniqueEmptyNote" class="empty-note" style="display:none;">No rows match this filter.</div>
+    </div></div>
+  </section>
+
+  <section id="sec-repeats">
+    <div class="section-head">
+      <h2>4. Repeat Sessions &amp; Tagging Mismatches</h2>
+      <span class="sub">grouped by Course ID — same course run on different dates/instances</span>
+    </div>
+    <div class="cards" id="repeatCards"></div>
+
+    <details class="disclosure" open id="mismatchDetails">
+      <summary id="mismatchSummary">Mismatched tagging within repeat groups</summary>
+      <div class="disclosure-body" id="mismatchList"></div>
+    </details>
+
+    <details class="disclosure" id="allRepeatsDetails">
+      <summary id="allRepeatsSummary">All repeat groups (consistent tagging)</summary>
+      <div class="disclosure-body" id="allRepeatsList"></div>
+    </details>
+  </section>
+</main>
+
+<footer>
+  Data sources refresh live from Google Sheets on manual click — both sheets must remain shared as "Anyone with the link can view".
+</footer>
+
+<script>
+/* ============================================================
+   CONFIG — edit these if the sheet URLs / tab names ever change
+   ============================================================ */
+const SESSIONS_SHEET_ID = '1AA1Z5i0B-QM6TBU85fbMmHpKd7q6iCIW3w-pj7PDdzg';
+const SESSIONS_GID       = 0; // tab holding the raw session rows
+
+const TREE_SHEET_ID          = '1tc5Q6tqXCBYKeauklCaVxZj7KovJNzGran95UVPMPco';
+const CATEGORY_TREE_GID      = 0;         // "Sheet1" — L1/L2/L3 category taxonomy
+const TECHNIQUE_TREE_SHEETNAME = 'Sheet2'; // L1/L2 technique taxonomy
+
+// Column names expected in the sessions sheet (must match headers exactly)
+const COL = {
+  startDate: 'Start Date',
+  instanceId: 'Instance Id',
+  sessionName: 'Session Name',
+  l1cat: 'L1 Category',
+  l2cat: 'L2 Category',
+  l3cat: 'L3 Category',
+  l1tech: 'L1 Technique',
+  l2tech: 'L2 Technique',
+  courseId: 'Course ID',
+  status: 'Tag Review Status'
+};
+
+/* ============================================================
+   FETCH + PARSE — Google Visualization API (gviz) via JSONP.
+   JSONP (a <script> tag callback) is used instead of fetch()/XHR
+   on purpose: Google's gviz endpoint doesn't reliably send CORS
+   headers for every origin, so fetch() can fail with "Failed to
+   fetch" depending on where the page is hosted. A script tag
+   isn't subject to CORS at all, which is why this is the robust
+   way to pull public Google Sheet data into a static page.
+   ============================================================ */
+let jsonpCounter = 0;
+
+function gvizUrl(sheetId, {gid, sheetName} = {}){
+  let u = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?headers=1`;
+  if (gid !== undefined && gid !== null) u += `&gid=${gid}`;
+  if (sheetName) u += `&sheet=${encodeURIComponent(sheetName)}`;
+  return u;
+}
+
+function fetchGvizJsonp(url){
+  return new Promise((resolve, reject) => {
+    jsonpCounter += 1;
+    const cbName = `__gvizCb_${Date.now()}_${jsonpCounter}`;
+    const script = document.createElement('script');
+    let settled = false;
+
+    const cleanup = () => {
+      delete window[cbName];
+      if (script.parentNode) script.parentNode.removeChild(script);
+      clearTimeout(timer);
+    };
+
+    window[cbName] = (resp) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (!resp || !resp.table) {
+        reject(new Error('Unexpected response shape from Google Sheets.'));
+      } else {
+        resolve(resp.table);
+      }
+    };
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(
+        'Timed out waiting for a response from Google Sheets. Check the sheet is shared as ' +
+        '"Anyone with the link — Viewer" and that the sheet ID / gid / tab name in the CONFIG section are correct.'
+      ));
+    }, 15000);
+
+    script.onerror = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('Could not reach Google Sheets (network or blocked script). Check your internet connection and try again.'));
+    };
+
+    const sep = url.includes('?') ? '&' : '?';
+    script.src = `${url}${sep}tqx=out:json;responseHandler:${cbName}`;
+    document.head.appendChild(script);
+  });
+}
+
+function tableToObjects(table){
+  const cols = table.cols.map((c, i) => (c.label && c.label.trim()) ? c.label.trim() : `col${i}`);
+  return table.rows.map(row => {
+    const obj = {};
+    cols.forEach((label, i) => {
+      const cell = row.c[i];
+      let val = '';
+      if (cell) {
+        if (cell.f !== null && cell.f !== undefined) val = cell.f;
+        else if (cell.v !== null && cell.v !== undefined) val = cell.v;
+      }
+      obj[label] = typeof val === 'string' ? val.trim() : val;
+    });
+    return obj;
+  });
+}
+
+/* ============================================================
+   STATE
+   ============================================================ */
+let RAW_SESSIONS = [];    // everything fetched from the sheet, unfiltered
+let SESSIONS = [];        // RAW_SESSIONS after the date filter is applied — all rendering reads from this
+let CATEGORY_TREE = [];   // [{L1,L2,L3}]
+let TECHNIQUE_TREE = [];  // [{L1,L2}]
+
+/* ============================================================
+   DATE FILTER — applies to the whole dashboard, default = All
+   ============================================================ */
+function parseStartDate(str){
+  if (!str) return null;
+  const s = str.toString().trim();
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s); // sheet format: DD/MM/YYYY
+  if (m) {
+    const day = parseInt(m[1], 10), month = parseInt(m[2], 10) - 1, year = parseInt(m[3], 10);
+    const d = new Date(year, month, day);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const fallback = new Date(s);
+  return isNaN(fallback.getTime()) ? null : fallback;
+}
+
+function onDatePresetChange(){
+  const preset = document.getElementById('datePreset').value;
+  document.getElementById('customDateRange').style.display = (preset === 'custom') ? 'flex' : 'none';
+  if (preset !== 'custom') applyDateFilter();
+}
+
+function getDateFilterRange(){
+  const preset = document.getElementById('datePreset').value;
+  if (preset === 'all') return null;
+
+  if (preset === 'custom') {
+    const fromStr = document.getElementById('dateFrom').value;
+    const toStr = document.getElementById('dateTo').value;
+    return {
+      from: fromStr ? new Date(fromStr + 'T00:00:00') : null,
+      to: toStr ? new Date(toStr + 'T23:59:59') : null,
+      label: 'Custom range'
+    };
+  }
+
+  const now = new Date();
+  now.setHours(23, 59, 59, 999);
+  let from = new Date(now);
+  let label = '';
+  if (preset === 'last30') { from.setDate(from.getDate() - 30); label = 'Last 30 days'; }
+  else if (preset === 'last3m') { from.setMonth(from.getMonth() - 3); label = 'Last 3 months'; }
+  else if (preset === 'last6m') { from.setMonth(from.getMonth() - 6); label = 'Last 6 months'; }
+  else if (preset === 'last12m') { from.setFullYear(from.getFullYear() - 1); label = 'Last 12 months'; }
+  else if (preset === 'thisyear') { from = new Date(now.getFullYear(), 0, 1); label = 'This year'; }
+  from.setHours(0, 0, 0, 0);
+  return {from, to: null, label};
+}
+
+function applyDateFilter(){
+  const range = getDateFilterRange();
+  let unparsable = 0;
+
+  if (!range) {
+    SESSIONS = RAW_SESSIONS.slice();
+  } else {
+    SESSIONS = RAW_SESSIONS.filter(r => {
+      const d = parseStartDate(r[COL.startDate]);
+      if (!d) { unparsable++; return true; } // keep rows we can't date-parse rather than silently drop them
+      if (range.from && d < range.from) return false;
+      if (range.to && d > range.to) return false;
+      return true;
+    });
+  }
+
+  renderOverview();
+  renderCategorySection();
+  renderTechniqueSection();
+  renderRepeats();
+
+  const summaryEl = document.getElementById('dateFilterSummary');
+  let text = range
+    ? `Showing ${SESSIONS.length} of ${RAW_SESSIONS.length} rows — ${range.label}`
+    : `Showing all ${RAW_SESSIONS.length} rows`;
+  if (unparsable > 0) text += ` (${unparsable} row${unparsable>1?'s':''} with an unreadable date kept in view)`;
+  summaryEl.textContent = text;
+}
+
+function setBanner(msg, type){
+  const b = document.getElementById('banner');
+  if (!msg){ b.style.display='none'; b.className='banner'; return; }
+  b.className = 'banner ' + type;
+  b.innerHTML = msg;
+}
+
+async function loadAll(){
+  const btn = document.getElementById('refreshBtn');
+  btn.disabled = true; btn.classList.add('loading');
+  setBanner('Loading latest data from Google Sheets…', 'info');
+  try {
+    const [sessionsTable, catTable, techTable] = await Promise.all([
+      fetchGvizJsonp(gvizUrl(SESSIONS_SHEET_ID, {gid: SESSIONS_GID})),
+      fetchGvizJsonp(gvizUrl(TREE_SHEET_ID, {gid: CATEGORY_TREE_GID})),
+      fetchGvizJsonp(gvizUrl(TREE_SHEET_ID, {sheetName: TECHNIQUE_TREE_SHEETNAME}))
+    ]);
+    RAW_SESSIONS = tableToObjects(sessionsTable);
+    CATEGORY_TREE = tableToObjects(catTable).filter(r => r.L1);
+    TECHNIQUE_TREE = tableToObjects(techTable).filter(r => r.L1);
+
+    applyDateFilter(); // filters RAW_SESSIONS per the current date-range control and renders everything
+
+    setBanner(null);
+    document.getElementById('lastRefreshed').textContent =
+      'Last refreshed ' + new Date().toLocaleString();
+  } catch (err) {
+    console.error(err);
+    setBanner(`<strong>Couldn't load live data.</strong> ${err.message}`, 'error');
+  } finally {
+    btn.disabled = false; btn.classList.remove('loading');
+  }
+}
+
+function escapeHtml(s){
+  return (s || '').toString()
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// Renders the "which instance ids are these" detail list under a
+// "Session tags not found in tree" card. rows = SESSIONS rows whose
+// tag combo doesn't match any node in the relevant taxonomy tree.
+// tagFields = the COL.* keys that make up that tag combo (path shown per row).
+function renderUntaggedPanel(containerId, rows, tagFields){
+  const el = document.getElementById(containerId);
+  if (!rows || rows.length === 0) { el.innerHTML = ''; return; }
+
+  const rowsHtml = rows.map(r => `<div class="row">
+      <span class="k">Instance ${escapeHtml(r[COL.instanceId] || '—')}</span>
+      <span>${escapeHtml(r[COL.startDate] || '—')}</span>
+      <span>${escapeHtml(r[COL.sessionName] || '')}</span>
+      <span class="diff">${tagFields.map(f => escapeHtml(r[f] || '—')).join(' » ')}</span>
+      <span><span class="badge ${((r[COL.status]||'').toLowerCase()==='verified')?'verified':'pending'}">${escapeHtml(r[COL.status] || 'Unspecified')}</span></span>
+    </div>`).join('');
+
+  el.innerHTML = `<details class="disclosure" open>
+      <summary>Session tags not found in tree (${rows.length}) — which instance IDs</summary>
+      <div class="disclosure-body">
+        <div class="mismatch-card" style="margin-bottom:0;">
+          ${rowsHtml}
+        </div>
+      </div>
+    </details>`;
+}
+
+/* ============================================================
+   SECTION 1 — Overview
+   ============================================================ */
+function renderOverview(){
+  const total = SESSIONS.length;
+  const statusCounts = {};
+  SESSIONS.forEach(r => {
+    const s = (r[COL.status] || 'Unspecified').trim() || 'Unspecified';
+    statusCounts[s] = (statusCounts[s] || 0) + 1;
+  });
+  const verified = statusCounts['Verified'] || 0;
+  const pending = statusCounts['Pending'] || 0;
+  const other = total - verified - pending;
+
+  const cards = [
+    {label:'Total rows', num: total, cls:''},
+    {label:'Verified', num: verified, cls:'good'},
+    {label:'Pending', num: pending, cls:'warn'},
+  ];
+  if (other > 0) cards.push({label:'Other / blank status', num: other, cls:'bad'});
+
+  document.getElementById('overviewCards').innerHTML = cards.map(c => `
+    <div class="card ${c.cls}">
+      <div class="num">${c.num}</div>
+      <div class="label">${c.label}</div>
+    </div>`).join('');
+}
+
+/* ============================================================
+   SECTION 2 — Category tree coverage (collapsible L1 > L2 > L3)
+   ============================================================ */
+let CATEGORY_ROWS = []; // [{L1,L2,L3,count}]
+
+function renderCategorySection(){
+  const counts = {};
+  SESSIONS.forEach(r => {
+    const key = [r[COL.l1cat], r[COL.l2cat], r[COL.l3cat]].map(v => (v||'').trim()).join('||');
+    counts[key] = (counts[key] || 0) + 1;
+  });
+
+  CATEGORY_ROWS = CATEGORY_TREE.map(node => {
+    const key = [node.L1, node.L2, node.L3].map(v => (v||'').trim()).join('||');
+    return {L1: node.L1, L2: node.L2, L3: node.L3, count: counts[key] || 0};
+  });
+
+  const treeKeys = new Set(CATEGORY_TREE.map(n => [n.L1,n.L2,n.L3].map(v=>(v||'').trim()).join('||')));
+  const untaggedRows = SESSIONS.filter(r => {
+    const key = [r[COL.l1cat], r[COL.l2cat], r[COL.l3cat]].map(v => (v||'').trim()).join('||');
+    return key !== '||||' && !treeKeys.has(key);
+  });
+
+  const totalNodes = CATEGORY_ROWS.length;
+  const zeroNodes = CATEGORY_ROWS.filter(r => r.count === 0).length;
+
+  const cards = [
+    {label:'Category tree nodes (L1/L2/L3)', num: totalNodes, cls:''},
+    {label:'Nodes with ≥1 session', num: totalNodes - zeroNodes, cls:'good'},
+    {label:'Nodes with zero sessions', num: zeroNodes, cls: zeroNodes ? 'warn' : 'good'},
+  ];
+  if (untaggedRows.length > 0) cards.push({label:'Session tags not found in tree', num: untaggedRows.length, cls:'bad'});
+
+  document.getElementById('categorySummaryCards').innerHTML = cards.map(c => `
+    <div class="card ${c.cls}">
+      <div class="num">${c.num}</div>
+      <div class="label">${c.label}</div>
+    </div>`).join('');
+
+  renderUntaggedPanel('categoryUntaggedWrap', untaggedRows, [COL.l1cat, COL.l2cat, COL.l3cat]);
+
+  const l1Counts = {};
+  CATEGORY_ROWS.forEach(r => { l1Counts[r.L1] = (l1Counts[r.L1]||0) + r.count; });
+  renderBars('categoryBars', l1Counts);
+
+  renderCategoryTable();
+}
+
+function renderBars(containerId, countsObj){
+  const entries = Object.entries(countsObj).sort((a,b) => b[1]-a[1]);
+  const max = Math.max(1, ...entries.map(e => e[1]));
+  document.getElementById(containerId).innerHTML = entries.map(([label, count]) => `
+    <div class="bar-row">
+      <div class="lbl">${escapeHtml(label)}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${(count/max*100).toFixed(1)}%"></div></div>
+      <div class="cnt">${count}</div>
+    </div>`).join('');
+}
+
+// Groups a flat array of rows into a Map(L1 -> Map(L2 -> [rows]))
+function groupTwoLevel(rows, l1key, l2key){
+  const byL1 = new Map();
+  rows.forEach(r => {
+    if (!byL1.has(r[l1key])) byL1.set(r[l1key], new Map());
+    const byL2 = byL1.get(r[l1key]);
+    if (!byL2.has(r[l2key])) byL2.set(r[l2key], []);
+    byL2.get(r[l2key]).push(r);
+  });
+  return byL1;
+}
+
+function sortComparator(mode){
+  if (mode === 'desc') return (a,b) => b.total - a.total;
+  if (mode === 'asc') return (a,b) => a.total - b.total;
+  return null; // taxonomy order — leave as-is
+}
+
+function renderCategoryTable(){
+  const filter = (document.getElementById('catFilter').value || '').toLowerCase();
+  const zeroOnly = document.getElementById('catZeroOnly').checked;
+  const sortMode = document.getElementById('catSort').value;
+  const active = !!filter || zeroOnly;
+  const cmp = sortComparator(sortMode);
+
+  const byL1 = groupTwoLevel(CATEGORY_ROWS, 'L1', 'L2');
+
+  // Pass 1: collect totals + filtered leaf rows, without building HTML yet
+  let l1Items = [];
+  for (const [l1, byL2] of byL1) {
+    let l1Total = 0;
+    let l1HasMatch = false;
+    let l2Items = [];
+
+    for (const [l2, l3rows] of byL2) {
+      let l2Total = 0;
+      let l2HasMatch = false;
+      let visibleRows = [];
+
+      l3rows.forEach(r => {
+        l1Total += r.count; l2Total += r.count;
+        const matchesFilter = !filter || (r.L1+' '+r.L2+' '+r.L3).toLowerCase().includes(filter);
+        const matchesZero = !zeroOnly || r.count === 0;
+        const show = matchesFilter && matchesZero;
+        if (show) l2HasMatch = true;
+        if (!active || show) visibleRows.push(r);
+      });
+
+      if (active && !l2HasMatch) continue;
+      if (l2HasMatch || !active) l1HasMatch = l1HasMatch || l2HasMatch;
+      l2Items.push({l2, l2Total, visibleRows});
+    }
+
+    if (active && !l1HasMatch) continue;
+    l1Items.push({l1, l1Total, l2Items});
+  }
+
+  const anyMatch = l1Items.length > 0;
+
+  // Pass 2: sort (leaves taxonomy order untouched if sortMode === 'taxonomy')
+  if (cmp) {
+    l1Items.sort((a,b) => cmp({total:a.l1Total},{total:b.l1Total}));
+    l1Items.forEach(it => {
+      it.l2Items.sort((a,b) => cmp({total:a.l2Total},{total:b.l2Total}));
+      it.l2Items.forEach(l2it => l2it.visibleRows.sort((a,b) => cmp({total:a.count},{total:b.count})));
+    });
+  }
+
+  // Pass 3: render HTML from the sorted structure
+  let html = '';
+  l1Items.forEach(({l1, l1Total, l2Items}) => {
+    let l2Html = '';
+    l2Items.forEach(({l2, l2Total, visibleRows}) => {
+      const l3Html = visibleRows.map(r => `<tr class="${r.count===0?'zero-row':''}">
+          <td>${escapeHtml(r.L3)}</td>
+          <td>${r.count===0 ? '<span class="badge zero">0</span>' : `<span class="badge has">${r.count}</span>`}</td>
+        </tr>`).join('');
+      l2Html += `<details class="l2-details" ${active ? 'open' : ''}>
+          <summary class="l2-summary"><span>${escapeHtml(l2)}</span><span class="badge has">${l2Total}</span></summary>
+          <table class="leaf-table"><tbody>${l3Html}</tbody></table>
+        </details>`;
+    });
+    html += `<details class="l1-details" open>
+        <summary class="l1-summary"><span>${escapeHtml(l1)}</span><span class="badge has">${l1Total}</span></summary>
+        <div class="l2-list">${l2Html}</div>
+      </details>`;
+  });
+
+  document.getElementById('categoryEmptyNote').style.display = (active && !anyMatch) ? 'block' : 'none';
+  document.getElementById('categoryTree').innerHTML = html;
+}
+
+/* ============================================================
+   SECTION 3 — Technique tree coverage (collapsible L1 > L2)
+   ============================================================ */
+let TECHNIQUE_ROWS = []; // [{L1,L2,count}]
+
+function renderTechniqueSection(){
+  const counts = {};
+  SESSIONS.forEach(r => {
+    const key = [r[COL.l1tech], r[COL.l2tech]].map(v => (v||'').trim()).join('||');
+    counts[key] = (counts[key] || 0) + 1;
+  });
+
+  TECHNIQUE_ROWS = TECHNIQUE_TREE.map(node => {
+    const key = [node.L1, node.L2].map(v => (v||'').trim()).join('||');
+    return {L1: node.L1, L2: node.L2, count: counts[key] || 0};
+  });
+
+  const treeKeys = new Set(TECHNIQUE_TREE.map(n => [n.L1,n.L2].map(v=>(v||'').trim()).join('||')));
+  const untaggedRows = SESSIONS.filter(r => {
+    const key = [r[COL.l1tech], r[COL.l2tech]].map(v => (v||'').trim()).join('||');
+    return key !== '||' && !treeKeys.has(key);
+  });
+
+  const totalNodes = TECHNIQUE_ROWS.length;
+  const zeroNodes = TECHNIQUE_ROWS.filter(r => r.count === 0).length;
+
+  const cards = [
+    {label:'Technique tree nodes (L1/L2)', num: totalNodes, cls:''},
+    {label:'Nodes with ≥1 session', num: totalNodes - zeroNodes, cls:'good'},
+    {label:'Nodes with zero sessions', num: zeroNodes, cls: zeroNodes ? 'warn' : 'good'},
+  ];
+  if (untaggedRows.length > 0) cards.push({label:'Session tags not found in tree', num: untaggedRows.length, cls:'bad'});
+
+  document.getElementById('techniqueSummaryCards').innerHTML = cards.map(c => `
+    <div class="card ${c.cls}">
+      <div class="num">${c.num}</div>
+      <div class="label">${c.label}</div>
+    </div>`).join('');
+
+  renderUntaggedPanel('techniqueUntaggedWrap', untaggedRows, [COL.l1tech, COL.l2tech]);
+
+  const l1Counts = {};
+  TECHNIQUE_ROWS.forEach(r => { l1Counts[r.L1] = (l1Counts[r.L1]||0) + r.count; });
+  renderBars('techniqueBars', l1Counts);
+
+  renderTechniqueTable();
+}
+
+function renderTechniqueTable(){
+  const filter = (document.getElementById('techFilter').value || '').toLowerCase();
+  const zeroOnly = document.getElementById('techZeroOnly').checked;
+  const sortMode = document.getElementById('techSort').value;
+  const active = !!filter || zeroOnly;
+  const cmp = sortComparator(sortMode);
+
+  const byL1 = new Map();
+  TECHNIQUE_ROWS.forEach(r => {
+    if (!byL1.has(r.L1)) byL1.set(r.L1, []);
+    byL1.get(r.L1).push(r);
+  });
+
+  // Pass 1: collect totals + filtered leaf rows
+  let l1Items = [];
+  for (const [l1, l2rows] of byL1) {
+    let l1Total = 0;
+    let l1HasMatch = false;
+    let visibleRows = [];
+
+    l2rows.forEach(r => {
+      l1Total += r.count;
+      const matchesFilter = !filter || (r.L1+' '+r.L2).toLowerCase().includes(filter);
+      const matchesZero = !zeroOnly || r.count === 0;
+      const show = matchesFilter && matchesZero;
+      if (show) l1HasMatch = true;
+      if (!active || show) visibleRows.push(r);
+    });
+
+    if (active && !l1HasMatch) continue;
+    l1Items.push({l1, l1Total, visibleRows});
+  }
+
+  const anyMatch = l1Items.length > 0;
+
+  // Pass 2: sort
+  if (cmp) {
+    l1Items.sort((a,b) => cmp({total:a.l1Total},{total:b.l1Total}));
+    l1Items.forEach(it => it.visibleRows.sort((a,b) => cmp({total:a.count},{total:b.count})));
+  }
+
+  // Pass 3: render
+  let html = '';
+  l1Items.forEach(({l1, l1Total, visibleRows}) => {
+    const l2Html = visibleRows.map(r => `<tr class="${r.count===0?'zero-row':''}">
+        <td>${escapeHtml(r.L2)}</td>
+        <td>${r.count===0 ? '<span class="badge zero">0</span>' : `<span class="badge has">${r.count}</span>`}</td>
+      </tr>`).join('');
+    html += `<details class="l1-details" open>
+        <summary class="l1-summary"><span>${escapeHtml(l1)}</span><span class="badge has">${l1Total}</span></summary>
+        <table class="leaf-table" style="margin-top:8px;"><tbody>${l2Html}</tbody></table>
+      </details>`;
+  });
+
+  document.getElementById('techniqueEmptyNote').style.display = (active && !anyMatch) ? 'block' : 'none';
+  document.getElementById('techniqueTree').innerHTML = html;
+}
+
+/* ============================================================
+   SECTION 4 — Repeats & mismatches (grouped by Course ID)
+   ============================================================ */
+const TAG_FIELDS = [COL.l1cat, COL.l2cat, COL.l3cat, COL.l1tech, COL.l2tech];
+
+function groupByCourseId(){
+  const groups = {};
+  let blank = 0;
+  SESSIONS.forEach(r => {
+    const cid = (r[COL.courseId] || '').toString().trim();
+    if (!cid) { blank++; return; }
+    (groups[cid] = groups[cid] || []).push(r);
+  });
+  return {groups, blank};
+}
+
+function tagKey(r){
+  return TAG_FIELDS.map(f => (r[f] || '').toString().trim()).join(' » ');
+}
+
+function renderRepeats(){
+  const {groups, blank} = groupByCourseId();
+  const courseIds = Object.keys(groups);
+  const repeatGroups = courseIds.filter(cid => groups[cid].length > 1);
+
+  let mismatchGroups = [];
+  let consistentGroups = [];
+  repeatGroups.forEach(cid => {
+    const rows = groups[cid];
+    const keys = new Set(rows.map(tagKey));
+    if (keys.size > 1) mismatchGroups.push({cid, rows});
+    else consistentGroups.push({cid, rows});
+  });
+
+  const rowsInRepeat = repeatGroups.reduce((s, cid) => s + groups[cid].length, 0);
+
+  const cards = [
+    {label:'Distinct Course IDs', num: courseIds.length, cls:''},
+    {label:'Repeat Course IDs (>1 row)', num: repeatGroups.length, cls:''},
+    {label:'Rows across repeat groups', num: rowsInRepeat, cls:''},
+    {label:'Mismatched-tag groups', num: mismatchGroups.length, cls: mismatchGroups.length ? 'bad' : 'good'},
+  ];
+  if (blank > 0) cards.push({label:'Rows with blank Course ID', num: blank, cls:'warn'});
+
+  document.getElementById('repeatCards').innerHTML = cards.map(c => `
+    <div class="card ${c.cls}">
+      <div class="num">${c.num}</div>
+      <div class="label">${c.label}</div>
+    </div>`).join('');
+
+  document.getElementById('mismatchSummary').textContent =
+    `Mismatched tagging within repeat groups (${mismatchGroups.length})`;
+  const mismatchEl = document.getElementById('mismatchList');
+  if (mismatchGroups.length === 0) {
+    mismatchEl.innerHTML = `<div class="empty-note">No mismatches found — every repeated Course ID has identical tagging across all its instances. ✓</div>`;
+  } else {
+    mismatchEl.innerHTML = mismatchGroups.map(({cid, rows}) => {
+      const name = rows[0][COL.sessionName] || '(no name)';
+      const rowsHtml = rows.map(r => `<div class="row">
+          <span class="k">Instance ${r[COL.instanceId] || '—'}</span>
+          <span>${r[COL.startDate] || '—'}</span>
+          <span class="diff">${TAG_FIELDS.map(f => r[f] || '—').join(' » ')}</span>
+          <span><span class="badge ${((r[COL.status]||'').toLowerCase()==='verified')?'verified':'pending'}">${r[COL.status] || 'Unspecified'}</span></span>
+        </div>`).join('');
+      return `<div class="mismatch-card">
+        <h4>Course ID ${cid} — ${escapeHtml(name)} <span class="badge mismatch">tag mismatch</span></h4>
+        ${rowsHtml}
+      </div>`;
+    }).join('');
+  }
+
+  document.getElementById('allRepeatsSummary').textContent =
+    `All repeat groups with consistent tagging (${consistentGroups.length})`;
+  const allEl = document.getElementById('allRepeatsList');
+  if (consistentGroups.length === 0) {
+    allEl.innerHTML = `<div class="empty-note">None.</div>`;
+  } else {
+    allEl.innerHTML = `<table><thead><tr><th>Course ID</th><th>Session Name</th><th>Occurrences</th><th>Dates</th><th>Category » Technique</th></tr></thead><tbody>` +
+      consistentGroups.map(({cid, rows}) => `
+        <tr>
+          <td>${cid}</td>
+          <td>${escapeHtml(rows[0][COL.sessionName] || '')}</td>
+          <td>${rows.length}</td>
+          <td>${rows.map(r => r[COL.startDate] || '—').join(', ')}</td>
+          <td>${TAG_FIELDS.map(f => rows[0][f] || '—').join(' » ')}</td>
+        </tr>`).join('') +
+      `</tbody></table>`;
+  }
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+loadAll();
+</script>
+</body>
+</html>
