@@ -136,6 +136,18 @@
   .leaf-table tr:last-child td{border-bottom:none;}
   .leaf-table tr.zero-row td{color:var(--muted); background:var(--zero-bg);}
   .leaf-table td:last-child{text-align:right;}
+  .leaf-table td.leaf-cell{padding:0; border-bottom:none; text-align:left;}
+  .leaf-details{border-bottom:1px solid var(--line);}
+  .leaf-details:last-child{border-bottom:none;}
+  .leaf-details > summary.leaf-summary{
+    list-style:revert; cursor:pointer; padding:6px 12px;
+    display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px;
+  }
+  .leaf-details > summary.leaf-summary::marker{color:var(--brand-2); font-size:11px;}
+  .title-list{list-style:none; margin:0; padding:2px 12px 10px 26px; font-size:12px; color:var(--ink); text-align:left;}
+  .title-list li{padding:4px 0; border-bottom:1px dashed var(--line); text-align:left;}
+  .title-list li:last-child{border-bottom:none;}
+  .title-count{color:var(--muted); font-size:11px; margin-left:4px;}
 
   /* ---- Generic disclosure panel (repeats section) ---- */
   .disclosure{border:1px solid var(--line); border-radius:10px; margin-bottom:14px; overflow:hidden; background:#fff;}
@@ -308,7 +320,8 @@ const COL = {
   l1tech: 'L1 Technique',
   l2tech: 'L2 Technique',
   courseId: 'Course ID',
-  status: 'Tag Review Status'
+  status: 'Tag Review Status',
+  shortTitle: 'Short Title'
 };
 
 /* ============================================================
@@ -577,16 +590,36 @@ function renderOverview(){
    ============================================================ */
 let CATEGORY_ROWS = []; // [{L1,L2,L3,count}]
 
+function buildTitleMap(rows, keyFn){
+  const map = {};
+  rows.forEach(r => {
+    const key = keyFn(r);
+    const title = (r[COL.shortTitle] || '').trim() || '(untitled)';
+    map[key] = map[key] || {};
+    map[key][title] = (map[key][title] || 0) + 1;
+  });
+  return map;
+}
+
+function titlesForKey(titleMap, key){
+  const m = titleMap[key];
+  if (!m) return [];
+  return Object.entries(m)
+    .sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]))
+    .map(([title, count]) => ({title, count}));
+}
+
 function renderCategorySection(){
   const counts = {};
   SESSIONS.forEach(r => {
     const key = [r[COL.l1cat], r[COL.l2cat], r[COL.l3cat]].map(v => (v||'').trim()).join('||');
     counts[key] = (counts[key] || 0) + 1;
   });
+  const titleMap = buildTitleMap(SESSIONS, r => [r[COL.l1cat], r[COL.l2cat], r[COL.l3cat]].map(v => (v||'').trim()).join('||'));
 
   CATEGORY_ROWS = CATEGORY_TREE.map(node => {
     const key = [node.L1, node.L2, node.L3].map(v => (v||'').trim()).join('||');
-    return {L1: node.L1, L2: node.L2, L3: node.L3, count: counts[key] || 0};
+    return {L1: node.L1, L2: node.L2, L3: node.L3, count: counts[key] || 0, titles: titlesForKey(titleMap, key)};
   });
 
   const treeKeys = new Set(CATEGORY_TREE.map(n => [n.L1,n.L2,n.L3].map(v=>(v||'').trim()).join('||')));
@@ -629,6 +662,27 @@ function renderBars(containerId, countsObj){
       <div class="bar-track"><div class="bar-fill" style="width:${(count/max*100).toFixed(1)}%"></div></div>
       <div class="cnt">${count}</div>
     </div>`).join('');
+}
+
+// Renders one leaf row (L3 under Category, or L2 under Technique).
+// When there are sessions tagged to it, the row becomes a collapsed
+// dropdown (closed by default) listing the Short Titles (col R) of
+// those sessions. Zero-session rows stay a plain, non-interactive row.
+function renderLeafRow(label, count, titles){
+  if (count === 0) {
+    return `<tr class="zero-row"><td>${escapeHtml(label)}</td><td><span class="badge zero">0</span></td></tr>`;
+  }
+  const titleItems = (titles || []).map(t =>
+    `<li>${escapeHtml(t.title)}${t.count > 1 ? `<span class="title-count">×${t.count}</span>` : ''}</li>`
+  ).join('');
+  return `<tr>
+    <td colspan="2" class="leaf-cell">
+      <details class="leaf-details">
+        <summary class="leaf-summary"><span>${escapeHtml(label)}</span><span class="badge has">${count}</span></summary>
+        <ul class="title-list">${titleItems}</ul>
+      </details>
+    </td>
+  </tr>`;
 }
 
 // Groups a flat array of rows into a Map(L1 -> Map(L2 -> [rows]))
@@ -704,16 +758,13 @@ function renderCategoryTable(){
   l1Items.forEach(({l1, l1Total, l2Items}) => {
     let l2Html = '';
     l2Items.forEach(({l2, l2Total, visibleRows}) => {
-      const l3Html = visibleRows.map(r => `<tr class="${r.count===0?'zero-row':''}">
-          <td>${escapeHtml(r.L3)}</td>
-          <td>${r.count===0 ? '<span class="badge zero">0</span>' : `<span class="badge has">${r.count}</span>`}</td>
-        </tr>`).join('');
+      const l3Html = visibleRows.map(r => renderLeafRow(r.L3, r.count, r.titles)).join('');
       l2Html += `<details class="l2-details" ${active ? 'open' : ''}>
           <summary class="l2-summary"><span>${escapeHtml(l2)}</span><span class="badge has">${l2Total}</span></summary>
           <table class="leaf-table"><tbody>${l3Html}</tbody></table>
         </details>`;
     });
-    html += `<details class="l1-details" open>
+    html += `<details class="l1-details" ${active ? 'open' : ''}>
         <summary class="l1-summary"><span>${escapeHtml(l1)}</span><span class="badge has">${l1Total}</span></summary>
         <div class="l2-list">${l2Html}</div>
       </details>`;
@@ -734,10 +785,11 @@ function renderTechniqueSection(){
     const key = [r[COL.l1tech], r[COL.l2tech]].map(v => (v||'').trim()).join('||');
     counts[key] = (counts[key] || 0) + 1;
   });
+  const titleMap = buildTitleMap(SESSIONS, r => [r[COL.l1tech], r[COL.l2tech]].map(v => (v||'').trim()).join('||'));
 
   TECHNIQUE_ROWS = TECHNIQUE_TREE.map(node => {
     const key = [node.L1, node.L2].map(v => (v||'').trim()).join('||');
-    return {L1: node.L1, L2: node.L2, count: counts[key] || 0};
+    return {L1: node.L1, L2: node.L2, count: counts[key] || 0, titles: titlesForKey(titleMap, key)};
   });
 
   const treeKeys = new Set(TECHNIQUE_TREE.map(n => [n.L1,n.L2].map(v=>(v||'').trim()).join('||')));
@@ -815,11 +867,8 @@ function renderTechniqueTable(){
   // Pass 3: render
   let html = '';
   l1Items.forEach(({l1, l1Total, visibleRows}) => {
-    const l2Html = visibleRows.map(r => `<tr class="${r.count===0?'zero-row':''}">
-        <td>${escapeHtml(r.L2)}</td>
-        <td>${r.count===0 ? '<span class="badge zero">0</span>' : `<span class="badge has">${r.count}</span>`}</td>
-      </tr>`).join('');
-    html += `<details class="l1-details" open>
+    const l2Html = visibleRows.map(r => renderLeafRow(r.L2, r.count, r.titles)).join('');
+    html += `<details class="l1-details" ${active ? 'open' : ''}>
         <summary class="l1-summary"><span>${escapeHtml(l1)}</span><span class="badge has">${l1Total}</span></summary>
         <table class="leaf-table" style="margin-top:8px;"><tbody>${l2Html}</tbody></table>
       </details>`;
@@ -906,12 +955,13 @@ function renderRepeats(){
   if (consistentGroups.length === 0) {
     allEl.innerHTML = `<div class="empty-note">None.</div>`;
   } else {
-    allEl.innerHTML = `<table><thead><tr><th>Course ID</th><th>Session Name</th><th>Occurrences</th><th>Dates</th><th>Category » Technique</th></tr></thead><tbody>` +
+    allEl.innerHTML = `<table><thead><tr><th>Course ID</th><th>Session Name</th><th>Occurrences</th><th>Instance IDs</th><th>Dates</th><th>Category » Technique</th></tr></thead><tbody>` +
       consistentGroups.map(({cid, rows}) => `
         <tr>
           <td>${cid}</td>
           <td>${escapeHtml(rows[0][COL.sessionName] || '')}</td>
           <td>${rows.length}</td>
+          <td>${rows.map(r => escapeHtml(r[COL.instanceId] || '—')).join(', ')}</td>
           <td>${rows.map(r => r[COL.startDate] || '—').join(', ')}</td>
           <td>${TAG_FIELDS.map(f => rows[0][f] || '—').join(' » ')}</td>
         </tr>`).join('') +
