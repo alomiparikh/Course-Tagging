@@ -93,6 +93,7 @@
   .badge.verified{background:var(--good-bg); color:var(--good);}
   .badge.pending{background:#fff4e0; color:#a5751d;}
   .badge.mismatch{background:var(--bad-bg); color:var(--bad);}
+  .badge.warn{background:#fff4e0; color:#a5751d;}
   .diff{color:var(--bad); font-weight:700;}
 
   .bar-row{display:flex; align-items:center; gap:10px; margin-bottom:8px; font-size:13px;}
@@ -285,6 +286,11 @@
     <details class="disclosure" open id="mismatchDetails">
       <summary id="mismatchSummary">Mismatched tagging within repeat groups</summary>
       <div class="disclosure-body" id="mismatchList"></div>
+    </details>
+
+    <details class="disclosure" open id="nameMismatchDetails">
+      <summary id="nameMismatchSummary">Mismatched tagging in same-named sessions without a Course ID</summary>
+      <div class="disclosure-body" id="nameMismatchList"></div>
     </details>
 
     <details class="disclosure" id="allRepeatsDetails">
@@ -898,6 +904,29 @@ function tagKey(r){
   return TAG_FIELDS.map(f => (r[f] || '').toString().trim()).join(' » ');
 }
 
+// Course ID can't group these rows (it's blank), so instead group rows
+// that share a Session Name and flag it when their tagging disagrees.
+function findNameMismatches(){
+  const blankRows = SESSIONS.filter(r => !(r[COL.courseId] || '').toString().trim());
+  const byName = {};
+  blankRows.forEach(r => {
+    const name = (r[COL.sessionName] || '').toString().trim();
+    if (!name) return;
+    (byName[name] = byName[name] || []).push(r);
+  });
+
+  const repeatedNameGroups = Object.entries(byName).filter(([, rows]) => rows.length > 1);
+  const mismatches = [];
+  let consistentCount = 0;
+  repeatedNameGroups.forEach(([name, rows]) => {
+    const keys = new Set(rows.map(tagKey));
+    if (keys.size > 1) mismatches.push({name, rows});
+    else consistentCount++;
+  });
+
+  return {mismatches, consistentCount, totalGroups: repeatedNameGroups.length};
+}
+
 function renderRepeats(){
   const {groups, blank} = groupByCourseId();
   const courseIds = Object.keys(groups);
@@ -922,6 +951,15 @@ function renderRepeats(){
   ];
   if (blank > 0) cards.push({label:'Rows with blank Course ID', num: blank, cls:'warn'});
 
+  const nameMismatchData = findNameMismatches();
+  if (nameMismatchData.totalGroups > 0) {
+    cards.push({
+      label:'Same-name mismatches (no Course ID)',
+      num: nameMismatchData.mismatches.length,
+      cls: nameMismatchData.mismatches.length ? 'bad' : 'good'
+    });
+  }
+
   document.getElementById('repeatCards').innerHTML = cards.map(c => `
     <div class="card ${c.cls}">
       <div class="num">${c.num}</div>
@@ -944,6 +982,30 @@ function renderRepeats(){
         </div>`).join('');
       return `<div class="mismatch-card">
         <h4>Course ID ${cid} — ${escapeHtml(name)} <span class="badge mismatch">tag mismatch</span></h4>
+        ${rowsHtml}
+      </div>`;
+    }).join('');
+  }
+
+  document.getElementById('nameMismatchSummary').textContent =
+    `Mismatched tagging in same-named sessions without a Course ID (${nameMismatchData.mismatches.length})`;
+  const nameMismatchEl = document.getElementById('nameMismatchList');
+  if (nameMismatchData.mismatches.length === 0) {
+    nameMismatchEl.innerHTML = `<div class="empty-note">${
+      nameMismatchData.totalGroups > 0
+        ? 'No mismatches found — repeated session names without a Course ID all have identical tagging. ✓'
+        : 'No repeated session names found among rows with a blank Course ID.'
+    }</div>`;
+  } else {
+    nameMismatchEl.innerHTML = nameMismatchData.mismatches.map(({name, rows}) => {
+      const rowsHtml = rows.map(r => `<div class="row">
+          <span class="k">Instance ${r[COL.instanceId] || '—'}</span>
+          <span>${r[COL.startDate] || '—'}</span>
+          <span class="diff">${TAG_FIELDS.map(f => r[f] || '—').join(' » ')}</span>
+          <span><span class="badge ${((r[COL.status]||'').toLowerCase()==='verified')?'verified':'pending'}">${r[COL.status] || 'Unspecified'}</span></span>
+        </div>`).join('');
+      return `<div class="mismatch-card">
+        <h4>${escapeHtml(name)} <span class="badge mismatch">tag mismatch</span> <span class="badge warn">no Course ID</span></h4>
         ${rowsHtml}
       </div>`;
     }).join('');
